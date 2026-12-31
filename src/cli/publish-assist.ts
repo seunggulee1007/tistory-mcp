@@ -1,0 +1,148 @@
+// npm run publish-assist -- [--draft <sequence>] [--visibility private|protected|public] [--check]
+//
+// 티스토리가 발행에 캡차를 요구할 때(글쓰기 페이지의 needCaptcha: true) 쓰는 반자동 발행.
+// 저장된 로그인으로 브라우저 창을 띄우고, 임시저장 글을 편집기에 불러와 발행 창을 열고 공개 범위까지 고른다.
+// 캡차와 마지막 발행 버튼은 사람이 직접 누른다. 이 도구는 그 버튼을 누르지 않는다.
+// 발행되면 API 로 새 글을 찾아 마지막 줄에 `RESULT {"id":…,"entryUrl":…}` 를 찍고 창을 닫는다.
+// --check: 창을 띄우지 않고(headless) 발행 창까지만 열어 본 뒤 닫는다. 무엇도 발행하거나 저장하지 않는다.
+import { loadConfig } from "../config.js";
+import { createClient } from "../client.js";
+import { abExec, closeBrowser, uniqueSession } from "../browser.js";
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const LABEL = { private: "비공개", protected: "공개(보호)", public: "공개" } as const;
+type Visibility = keyof typeof LABEL;
+const WAIT_MS = 15 * 60_000;
+
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+const visibility = (arg("--visibility") ?? "private") as Visibility;
+if (!(visibility in LABEL)) throw new Error(`--visibility 는 private, protected, public 중 하나여야 합니다: ${visibility}`);
+const wantSeq = arg("--draft");
+const check = process.argv.includes("--check");
+
+const session = uniqueSession("tistory-publish-assist");
+const ab = (args: string[], state?: string) => abExec(session, args, state ? { state } : {});
+// agent-browser 는 eval 결과를 JSON 으로 찍는다. 문자열로 돌려준 JSON 은 한 번 더 푼다.
+function js<T>(code: string): T {
+  const v = JSON.parse(ab(["eval", code]).trim());
+  return (typeof v === "string" ? JSON.parse(v) : v) as T;
+}
+
+let closed = false;
+function closeOnce(): void {
+  if (closed) return;
+  closed = true;
+  closeBrowser(session);
+}
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.on(sig, () => {
+    closeOnce();
+    process.exit(130);
+  });
+}
+
+async function main(): Promise<void> {
+  const { stateFile } = loadConfig();
+  const client = createClient();
+  const B = `https://${await client.blog()}.tistory.com/manage`;
+
+  const drafts = await client.listDrafts();
+  if (!drafts.length) throw new Error("임시저장 글이 없습니다");
+  const index = wantSeq ? drafts.findIndex((d) => String(d.sequence) === wantSeq) : 0;
+  const draft = drafts[index];
+  if (!draft) throw new Error(`임시저장 ${wantSeq} 번을 찾지 못했습니다`);
+  console.log(`임시저장 ${draft.sequence}번: ${draft.title}`);
+
+  const before = new Set((await client.listPosts({ keyword: draft.title })).items.map((p) => String(p.id)));
+
+  const open = [...(check ? [] : ["--headed"]), "open", `${B}/newpost`];
+  // 편집기는 자동 저장된 글이 있으면 열자마자 "이어서 작성하시겠습니까?" 를 묻고, 그동안 명령이 실패한다.
+  // 그 확인창은 거절한다. 불러올 글은 아래에서 임시저장으로 정한다.
+  // 브라우저 데몬이 막 뜰 때 첫 응답을 놓치는 일(os error 35)도 있어서, 한 번만 다시 연다.
+  const dismissed = (e: unknown) => {
+    if (!/dialog/i.test(e instanceof Error ? e.message : String(e))) return false;
+    ab(["dialog", "dismiss"]);
+    return true;
+  };
+  try {
+    ab(open, stateFile);
+  } catch (e) {
+    if (!dismissed(e)) {
+      await sleep(2000);
+      try {
+        ab(open, stateFile);
+      } catch (e2) {
+        if (!dismissed(e2)) throw e2;
+      }
+    }
+  }
+  try {
+    ab(["wait", "--load", "load"]);
+  } catch (e) {
+    if (!dismissed(e)) throw e;
+  }
+  await sleep(1000);
+  if (!ab(["get", "url"]).includes("/manage/newpost")) throw new Error("글쓰기 화면이 열리지 않았습니다 (로그인 만료일 수 있습니다: npm run login)");
+
+  ab(["find", "role", "button", "click", "--name", "임시저장 개수"]);
+  await sleep(1000);
+  // 목록은 API 와 같은 순서(최신 먼저)다. 개수와 그 자리의 제목이 맞을 때만 누른다.
+  const titles = js<string[]>(`JSON.stringify([...document.querySelectorAll("a.link_info")].map(a => a.innerText.trim()))`);
+  if (titles.length !== drafts.length || titles[index] !== draft.title.trim()) {
+    throw new Error(`편집기의 임시저장 목록이 API 와 다릅니다 (편집기 ${titles.length}개, API ${drafts.length}개)`);
+  }
+  ab(["eval", `document.querySelectorAll("a.link_info")[${index}].click()`]);
+  await sleep(2000);
+  const loaded = js<string>(`JSON.stringify(document.querySelector("textarea[placeholder*='제목'], input[placeholder*='제목']")?.value ?? "")`);
+  if (loaded.trim() !== draft.title.trim()) throw new Error("임시저장 글이 편집기에 불러와지지 않았습니다");
+
+  ab(["find", "role", "button", "click", "--name", "완료"]);
+  await sleep(1500);
+  const picked = js<boolean>(`(() => {
+    const want = ${JSON.stringify(LABEL[visibility])};
+    for (const r of document.querySelectorAll("input[type=radio]")) {
+      const t = (r.closest("label")?.innerText ?? document.querySelector("label[for='" + r.id + "']")?.innerText ?? "").trim();
+      if (t === want) { r.click(); return JSON.stringify(r.checked); }
+    }
+    return "false";
+  })()`);
+  if (!picked) throw new Error(`발행 창에서 "${LABEL[visibility]}"를 고르지 못했습니다`);
+
+  // 마지막 버튼의 글자는 공개 범위에 따라 바뀐다. 화면에서 읽는다(누르지 않는다).
+  const button = js<string>(`JSON.stringify([...document.querySelectorAll("[role=dialog] button, .layer_post button")].map(b => b.innerText.trim()).filter(t => t && t !== "취소" && !/더보기|파일 선택|선택 안 함/.test(t)).pop() ?? "발행")`);
+  if (check) {
+    console.log(`확인만 했습니다: 임시저장을 불러왔고, 발행 창에서 "${LABEL[visibility]}"를 골랐고, 마지막 버튼은 "${button}"입니다. 아무것도 발행하지 않았습니다.`);
+    return;
+  }
+  console.log(`\n브라우저 창에 발행 창을 띄웠습니다 (공개 범위: ${LABEL[visibility]}).`);
+  console.log(`"${button}" 버튼을 누르고 캡차를 풀어 주세요. 발행되면 창은 저절로 닫힙니다. (최대 15분 기다림)\n`);
+
+  const until = Date.now() + WAIT_MS;
+  while (Date.now() < until) {
+    await sleep(5000);
+    try {
+      ab(["get", "url"]);
+    } catch {
+      throw new Error("브라우저 창이 닫혔습니다. 발행하지 않았다면 임시저장은 그대로 남아 있습니다");
+    }
+    const found = (await client.listPosts({ keyword: draft.title })).items.find((p) => !before.has(String(p.id)));
+    if (found) {
+      const entryUrl = found.permalink ?? `https://${await client.blog()}.tistory.com/${found.id}`;
+      console.log(`발행됐습니다: ${entryUrl} (${found.visibility})`);
+      console.log(`RESULT ${JSON.stringify({ id: String(found.id), entryUrl, visibility: found.visibility })}`);
+      return;
+    }
+  }
+  throw new Error("15분 안에 발행되지 않았습니다. 임시저장은 그대로 남아 있습니다");
+}
+
+main()
+  .catch((e) => {
+    console.error("반자동 발행 실패:", e instanceof Error ? e.message : e);
+    process.exitCode = 1;
+  })
+  .finally(closeOnce);

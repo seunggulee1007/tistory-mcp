@@ -20,7 +20,8 @@
     "healthcheck": "tsx batch/healthcheck.ts",
     "record": "tsx batch/record.ts",
     "summarize": "tsx batch/summarize-har.ts",
-    "cleanup": "tsx batch/cleanup-browsers.ts"
+    "cleanup": "tsx batch/cleanup-browsers.ts",
+    "publish-assist": "tsx src/cli/publish-assist.ts"
   },
   "license": "ISC",
   "dependencies": {
