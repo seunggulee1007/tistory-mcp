@@ -59,33 +59,27 @@ async function main(): Promise<void> {
 
   const before = new Set((await client.listPosts({ keyword: draft.title })).items.map((p) => String(p.id)));
 
-  const open = [...(check ? [] : ["--headed"]), "open", `${B}/newpost`];
   // 편집기는 자동 저장된 글이 있으면 열자마자 "이어서 작성하시겠습니까?" 를 묻고, 그동안 명령이 실패한다.
   // 그 확인창은 거절한다. 불러올 글은 아래에서 임시저장으로 정한다.
-  // 브라우저 데몬이 막 뜰 때 첫 응답을 놓치는 일(os error 35)도 있어서, 한 번만 다시 연다.
-  const dismissed = (e: unknown) => {
-    if (!/dialog/i.test(e instanceof Error ? e.message : String(e))) return false;
-    ab(["dialog", "dismiss"]);
-    return true;
-  };
-  try {
-    ab(open, stateFile);
-  } catch (e) {
-    if (!dismissed(e)) {
-      await sleep(2000);
-      try {
-        ab(open, stateFile);
-      } catch (e2) {
-        if (!dismissed(e2)) throw e2;
-      }
+  const isDialog = (e: unknown) => /dialog/i.test(e instanceof Error ? e.message : String(e));
+  // 브라우저 데몬은 명령을 받고도 답을 놓칠 때가 있다(os error 35, "it may or may not have run").
+  // 그때는 다시 보내지 않고 잠시 기다린다. 실제로 어디까지 됐는지는 뒤의 주소 확인이 본다.
+  const lostReply = (e: unknown) => /os error 35|no response came back/i.test(e instanceof Error ? e.message : String(e));
+  async function send(args: string[], state?: string): Promise<void> {
+    try {
+      ab(args, state);
+    } catch (e) {
+      if (isDialog(e)) ab(["dialog", "dismiss"]);
+      else if (lostReply(e)) await sleep(4000);
+      else throw e;
     }
   }
-  try {
-    ab(["wait", "--load", "load"]);
-  } catch (e) {
-    if (!dismissed(e)) throw e;
-  }
+  // 창(데몬)을 먼저 빈 페이지로 띄우고, 그다음에 글쓰기 화면으로 간다.
+  await send([...(check ? [] : ["--headed"]), "open", "about:blank"], stateFile);
+  await send(["open", `${B}/newpost`]);
+  await send(["wait", "--load", "load"]);
   await sleep(1000);
+  await send(["get", "url"]); // 늦게 뜬 확인창이 있으면 여기서 거절된다
   if (!ab(["get", "url"]).includes("/manage/newpost")) throw new Error("글쓰기 화면이 열리지 않았습니다 (로그인 만료일 수 있습니다: npm run login)");
 
   ab(["find", "role", "button", "click", "--name", "임시저장 개수"]);
