@@ -116,6 +116,7 @@ async function main(): Promise<void> {
   console.log(`"${button}" 버튼을 누르고 캡차를 풀어 주세요. 발행되면 창은 저절로 닫힙니다. (최대 15분 기다림)\n`);
 
   const until = Date.now() + WAIT_MS;
+  let failures = 0;
   while (Date.now() < until) {
     await sleep(5000);
     try {
@@ -123,7 +124,16 @@ async function main(): Promise<void> {
     } catch {
       throw new Error("브라우저 창이 닫혔습니다. 발행하지 않았다면 임시저장은 그대로 남아 있습니다");
     }
-    const found = (await client.listPosts({ keyword: draft.title })).items.find((p) => !before.has(String(p.id)));
+    // 글 목록 조회가 잠깐 실패해도(네트워크 끊김 등) 사람이 캡차를 푸는 중일 수 있으니 창을 닫지 않는다.
+    let posts;
+    try {
+      posts = await client.listPosts({ keyword: draft.title });
+      failures = 0;
+    } catch (e) {
+      if (++failures >= 12) throw new Error(`글 목록을 1분 넘게 조회하지 못했습니다 (${e instanceof Error ? e.message : e}). 임시저장은 그대로 남아 있습니다`);
+      continue;
+    }
+    const found = posts.items.find((p) => !before.has(String(p.id)));
     if (found) {
       const entryUrl = found.permalink ?? `https://${await client.blog()}.tistory.com/${found.id}`;
       console.log(`발행됐습니다: ${entryUrl} (${found.visibility})`);
