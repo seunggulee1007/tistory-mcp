@@ -1,10 +1,11 @@
-// npm run publish-assist -- [--draft <sequence>] [--visibility private|protected|public] [--check]
+// npm run publish-assist -- [--draft <sequence>] [--visibility private|protected|public] [--thumbnail <image>] [--check]
 //
 // 티스토리가 발행에 캡차를 요구할 때(글쓰기 페이지의 needCaptcha: true) 쓰는 반자동 발행.
 // 저장된 로그인으로 브라우저 창을 띄우고, 임시저장 글을 편집기에 불러와 발행 창을 열고 공개 범위까지 고른다.
 // 캡차와 마지막 발행 버튼은 사람이 직접 누른다. 이 도구는 그 버튼을 누르지 않는다.
 // 발행되면 API 로 새 글을 찾아 마지막 줄에 `RESULT {"id":…,"entryUrl":…}` 를 찍고 창을 닫는다.
 // --check: 창을 띄우지 않고(headless) 발행 창까지만 열어 본 뒤 닫는다. 무엇도 발행하거나 저장하지 않는다.
+import { existsSync } from "node:fs";
 import { loadConfig } from "../config.js";
 import { createClient } from "../client.js";
 import { abExec, closeBrowser, uniqueSession } from "../browser.js";
@@ -23,6 +24,8 @@ const visibility = (arg("--visibility") ?? "private") as Visibility;
 if (!(visibility in LABEL)) throw new Error(`--visibility 는 private, protected, public 중 하나여야 합니다: ${visibility}`);
 const wantSeq = arg("--draft");
 const check = process.argv.includes("--check");
+const thumbnail = arg("--thumbnail");
+if (thumbnail && !existsSync(thumbnail)) throw new Error(`--thumbnail 파일이 없습니다: ${thumbnail}`);
 
 const session = uniqueSession("tistory-publish-assist");
 const ab = (args: string[], state?: string) => abExec(session, args, state ? { state } : {});
@@ -105,6 +108,24 @@ async function main(): Promise<void> {
     return "false";
   })()`);
   if (!picked) throw new Error(`발행 창에서 "${LABEL[visibility]}"를 고르지 못했습니다`);
+
+  // 대표 이미지: 발행 창의 "대표이미지 추가" 칸에 파일을 올린다. 실패해도 발행은 사람이 할 수 있으니 경고만 한다.
+  if (thumbnail) {
+    try {
+      ab(["upload", ".box_thumb input[type=file]", thumbnail]);
+      let set = false;
+      for (let i = 0; i < 10 && !set; i++) {
+        await sleep(1000);
+        set = js<boolean>(
+          `JSON.stringify([...document.querySelectorAll(".box_thumb, .box_thumb *")].some(e => /daumcdn\\.net\\/thumb|kakaocdn/.test(getComputedStyle(e).backgroundImage)))`,
+        );
+      }
+      if (set) console.log(`대표 이미지를 넣었습니다: ${thumbnail}`);
+      else console.error(`경고: 대표 이미지가 발행 창에 보이지 않습니다. 창에서 직접 넣어 주세요 (${thumbnail})`);
+    } catch (e) {
+      console.error(`경고: 대표 이미지를 넣지 못했습니다 (${e instanceof Error ? e.message : e}). 창에서 직접 넣어 주세요`);
+    }
+  }
 
   // 마지막 버튼의 글자는 공개 범위에 따라 바뀐다. 화면에서 읽는다(누르지 않는다).
   const button = js<string>(`JSON.stringify([...document.querySelectorAll("[role=dialog] button, .layer_post button")].map(b => b.innerText.trim()).filter(t => t && t !== "취소" && !/더보기|파일 선택|선택 안 함/.test(t)).pop() ?? "발행")`);
