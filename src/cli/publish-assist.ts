@@ -111,9 +111,14 @@ async function main(): Promise<void> {
   if (!ab(["get", "url"]).includes("/manage/newpost")) throw new Error("글쓰기 화면이 열리지 않았습니다 (로그인 만료일 수 있습니다: npm run login)");
 
   ab(["find", "role", "button", "click", "--name", "임시저장 개수"]);
-  await sleep(1000);
   // 목록은 API 와 같은 순서(최신 먼저)다. 개수와 그 자리의 제목이 맞을 때만 누른다.
-  const titles = js<string[]>(`JSON.stringify([...document.querySelectorAll("a.link_info")].map(a => a.innerText.trim()))`);
+  // 목록은 버튼을 누른 뒤 서버에서 받아 오므로, 느릴 때는 몇 초 걸린다. 개수가 맞을 때까지(최대 20초) 기다린다.
+  const readTitles = () => js<string[]>(`JSON.stringify([...document.querySelectorAll("a.link_info")].map(a => a.innerText.trim()))`);
+  let titles = readTitles();
+  for (let i = 0; i < 20 && titles.length !== drafts.length; i++) {
+    await sleep(1000);
+    titles = readTitles();
+  }
   if (titles.length !== drafts.length || titles[index] !== draft.title.trim()) {
     throw new Error(`편집기의 임시저장 목록이 API 와 다릅니다 (편집기 ${titles.length}개, API ${drafts.length}개)`);
   }
