@@ -11,6 +11,17 @@ import { createClient } from "../client.js";
 import { abExec, closeBrowser, uniqueSession } from "../browser.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// 티스토리 API 가 잠깐 "fetch failed" 를 낼 때가 있다. 네트워크 오류만 몇 번 다시 시도한다.
+async function retry<T>(fn: () => Promise<T>, tries = 4): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= tries || !/fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i.test(e instanceof Error ? `${e.message} ${String((e as { cause?: unknown }).cause ?? "")}` : String(e))) throw e;
+      await sleep(2000 * i);
+    }
+  }
+}
 const LABEL = { private: "비공개", protected: "공개(보호)", public: "공개" } as const;
 type Visibility = keyof typeof LABEL;
 const WAIT_MS = 15 * 60_000;
@@ -51,16 +62,16 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 async function main(): Promise<void> {
   const { stateFile } = loadConfig();
   const client = createClient();
-  const B = `https://${await client.blog()}.tistory.com/manage`;
+  const B = `https://${await retry(() => client.blog())}.tistory.com/manage`;
 
-  const drafts = await client.listDrafts();
+  const drafts = await retry(() => client.listDrafts());
   if (!drafts.length) throw new Error("임시저장 글이 없습니다");
   const index = wantSeq ? drafts.findIndex((d) => String(d.sequence) === wantSeq) : 0;
   const draft = drafts[index];
   if (!draft) throw new Error(`임시저장 ${wantSeq} 번을 찾지 못했습니다`);
   console.log(`임시저장 ${draft.sequence}번: ${draft.title}`);
 
-  const before = new Set((await client.listPosts({ keyword: draft.title })).items.map((p) => String(p.id)));
+  const before = new Set((await retry(() => client.listPosts({ keyword: draft.title }))).items.map((p) => String(p.id)));
 
   // 편집기는 자동 저장된 글이 있으면 열자마자 "이어서 작성하시겠습니까?" 를 묻고, 그동안 명령이 실패한다.
   // 그 확인창은 거절한다. 불러올 글은 아래에서 임시저장으로 정한다.
@@ -80,7 +91,21 @@ async function main(): Promise<void> {
   // 창(데몬)을 먼저 빈 페이지로 띄우고, 그다음에 글쓰기 화면으로 간다.
   await send([...(check ? [] : ["--headed"]), "open", "about:blank"], stateFile);
   await send(["open", `${B}/newpost`]);
-  await send(["wait", "--load", "load"]);
+  // 'load' 는 느린 광고·추적 스크립트 하나 때문에 25초를 넘길 때가 있다. 그건 넘기고, 편집기 버튼이 생겼는지로 판단한다.
+  try {
+    await send(["wait", "--load", "load"]);
+  } catch (e) {
+    if (!/Timed out/i.test(e instanceof Error ? e.message : String(e))) throw e;
+  }
+  const editorReady = () => {
+    try {
+      return js<boolean>(`JSON.stringify(!!document.querySelector("button[aria-label*='임시저장'], .btn-draft, a.link_info") || [...document.querySelectorAll("button")].some(b => /임시저장/.test(b.getAttribute("aria-label") ?? b.innerText)))`);
+    } catch (e) {
+      if (isDialog(e)) ab(["dialog", "dismiss"]);
+      return false;
+    }
+  };
+  for (let i = 0; i < 60 && !editorReady(); i++) await sleep(1000);
   await sleep(1000);
   await send(["get", "url"]); // 늦게 뜬 확인창이 있으면 여기서 거절된다
   if (!ab(["get", "url"]).includes("/manage/newpost")) throw new Error("글쓰기 화면이 열리지 않았습니다 (로그인 만료일 수 있습니다: npm run login)");
@@ -114,7 +139,7 @@ async function main(): Promise<void> {
     try {
       ab(["upload", ".box_thumb input[type=file]", thumbnail]);
       let set = false;
-      for (let i = 0; i < 10 && !set; i++) {
+      for (let i = 0; i < 30 && !set; i++) {
         await sleep(1000);
         set = js<boolean>(
           `JSON.stringify([...document.querySelectorAll(".box_thumb, .box_thumb *")].some(e => /daumcdn\\.net\\/thumb|kakaocdn/.test(getComputedStyle(e).backgroundImage)))`,
