@@ -18,7 +18,7 @@ if [[ -f .env ]]; then
 fi
 
 mkdir -p reports
-notify() { npx --no-install tsx batch/notify.ts "$*" || echo "[tstory-mcp] $*"; }
+notify() { npx --no-install tsx batch/notify.ts "$*" || echo "[tistory-mcp] $*"; }
 
 # 프로세스 그룹 전체에 타임아웃 적용 (npm 뿐 아니라 tsx/agent-browser 자손까지 정리)
 run_timeout() { perl "$ROOT/batch/pg-timeout.pl" "$@"; }
@@ -43,7 +43,7 @@ if ! ( set -o noclobber; echo "$$" >"$LOCK" ) 2>/dev/null; then
 fi
 
 # record 가 쓰는 브라우저 세션 이름 (EXIT trap 에서 정리하기 위해 고정). record 를 시작한 경우에만 정리한다.
-export RECORD_SESSION="tstory-record-cron-$$"
+export RECORD_SESSION="tistory-record-cron-$$"
 RECORD_STARTED=0
 cleanup() {
   if [[ "$RECORD_STARTED" == 1 ]]; then

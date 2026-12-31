@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tstory-mcp 한 번에 설치
+# tistory-mcp 한 번에 설치
 #
 #   npm run setup                            # 의존성 + 브라우저 + 빌드 + 기본 파일
 #   npm run setup -- --login                 # + 카카오 QR 로그인

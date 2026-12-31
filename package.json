@@ -1,5 +1,5 @@
 {
-  "name": "tstory-mcp",
+  "name": "tistory-mcp",
   "version": "1.0.0",
   "description": "티스토리 내부(비공식) 웹 API 기반 MCP 서버 + 자가복구 배치",
   "type": "module",
@@ -7,7 +7,7 @@
     "node": ">=22.12"
   },
   "bin": {
-    "tstory-mcp": "dist/src/server.js"
+    "tistory-mcp": "dist/src/server.js"
   },
   "scripts": {
     "setup": "bash scripts/setup.sh",

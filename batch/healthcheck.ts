@@ -123,7 +123,7 @@ export async function runChecks(client: TistoryClient, env: NodeJS.ProcessEnv = 
   );
   checks.push(
     await check("draftCycle", async () => {
-      const title = `[tstory-mcp] healthcheck ${new Date().toISOString()}`;
+      const title = `[tistory-mcp] healthcheck ${new Date().toISOString()}`;
       let seq: number | undefined;
       try {
         seq = (await client.saveDraft({ title, content: "<p>healthcheck</p>" })).sequence;

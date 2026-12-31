@@ -5,7 +5,7 @@ import { Session } from "../src/session.js";
 import { TistoryClient } from "../src/client.js";
 
 export function tmpState(cookies: Record<string, unknown>[] = [{ name: "TSSESSION", value: "FAKE-SESSION", domain: ".tistory.com", path: "/", expires: -1 }]): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tstory-test-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tistory-test-"));
   const file = path.join(dir, "state.json");
   fs.writeFileSync(file, JSON.stringify({ cookies, origins: [] }), { mode: 0o600 });
   return file;

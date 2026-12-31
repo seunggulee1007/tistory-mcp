@@ -7,8 +7,8 @@ import { abExec, closeBrowser, uniqueSession } from "../src/browser.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // run.sh 가 EXIT trap 에서 같은 세션을 정리할 수 있도록 이름을 외부에서 받을 수 있다
-const SESSION = process.env.RECORD_SESSION || uniqueSession("tstory-record");
-export const RECORD_TITLE = "[tstory-mcp] 헬스체크 녹화";
+const SESSION = process.env.RECORD_SESSION || uniqueSession("tistory-record");
+export const RECORD_TITLE = "[tistory-mcp] 헬스체크 녹화";
 
 function ab(args: string[], opts: { state?: string } = {}): string {
   return abExec(SESSION, args, opts);
@@ -90,7 +90,7 @@ async function main(): Promise<void> {
       ab(["wait", "--load", "load"]);
     });
     await step("제목 입력", () => ab(["find", "placeholder", "제목을 입력하세요", "fill", RECORD_TITLE]));
-    await step("본문 입력(iframe)", () => ab(["fill", refOf(/textbox "글 내용 입력"/), "tstory-mcp 헬스체크 본문"]));
+    await step("본문 입력(iframe)", () => ab(["fill", refOf(/textbox "글 내용 입력"/), "tistory-mcp 헬스체크 본문"]));
     await step("임시저장 클릭", () => {
       ab(["find", "role", "button", "click", "--name", "임시저장"]);
       ab(["wait", "1500"]);

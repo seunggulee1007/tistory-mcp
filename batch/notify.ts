@@ -4,19 +4,19 @@ import { fileURLToPath } from "node:url";
 export async function notify(text: string, env: NodeJS.ProcessEnv = process.env, fetchFn: typeof fetch = fetch): Promise<void> {
   const url = env.NOTIFY_WEBHOOK_URL;
   if (!url) {
-    console.log(`[tstory-mcp] ${text}`);
+    console.log(`[tistory-mcp] ${text}`);
     return;
   }
   try {
     const res = await fetchFn(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ botName: "tstory-mcp", text }),
+      body: JSON.stringify({ botName: "tistory-mcp", text }),
     });
     if (!res.ok) console.error(`알림 전송 실패: HTTP ${res.status}`);
   } catch (e) {
     console.error(`알림 전송 실패: ${e instanceof Error ? e.message : String(e)}`);
-    console.log(`[tstory-mcp] ${text}`);
+    console.log(`[tistory-mcp] ${text}`);
   }
 }
 

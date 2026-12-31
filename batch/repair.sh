@@ -18,7 +18,7 @@ REPORT="$1"; DRIFT_MD="$2"; SIG7="$3"
 STATE_FILE="${TISTORY_STATE_FILE:-$ROOT/.secrets/state.json}"
 mkdir -p "$ROOT/reports"
 
-notify() { npx --no-install tsx batch/notify.ts "$*" || echo "[tstory-mcp] $*"; }
+notify() { npx --no-install tsx batch/notify.ts "$*" || echo "[tistory-mcp] $*"; }
 
 if ! git rev-parse --verify -q HEAD >/dev/null; then
   notify "API 변경이 감지됐지만 커밋이 없어 수정안 브랜치를 만들 수 없음"
@@ -36,7 +36,7 @@ if git show-ref --verify -q "refs/heads/$BRANCH"; then
   exit 3
 fi
 
-TMP_PARENT="$(mktemp -d "${TMPDIR:-/tmp}/tstory-repair.XXXXXX")"
+TMP_PARENT="$(mktemp -d "${TMPDIR:-/tmp}/tistory-repair.XXXXXX")"
 WT="$TMP_PARENT/wt"
 WT_ADDED=0
 KEEP_BRANCH=0
@@ -150,7 +150,7 @@ WARN=""
 if [[ "$RISKY" =~ ^[0-9]+$ && "$RISKY" -gt 0 ]]; then WARN="⚠ 위험 패턴 ${RISKY}건 — diff 정독 필요"; fi
 
 REVIEW="먼저 git diff main..${BRANCH} 로 리뷰하세요. 그다음 직접 npm run typecheck && npm test && npm run healthcheck 를 실행해 확인한 뒤 머지하세요."
-wtgit -c user.name="tstory-mcp batch" -c user.email="tstory-mcp@localhost" -c commit.gpgsign=false \
+wtgit -c user.name="tistory-mcp batch" -c user.email="tistory-mcp@localhost" -c commit.gpgsign=false \
   commit --no-verify -q -m "fix: 티스토리 API 변경 수정안 제안 (자동 생성, 리뷰 필요)
 
 ${WARN:+$WARN

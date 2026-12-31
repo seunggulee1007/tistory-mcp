@@ -1,6 +1,6 @@
 <div align="center">
 
-# tstory-mcp
+# tistory-mcp
 
 **API가 없는 티스토리에 API를 만들어, Claude가 블로그를 직접 쓰게 하는 MCP 서버**
 
@@ -61,7 +61,7 @@
 ## 빠른 시작
 
 ```bash
-git clone https://github.com/seunggulee1007/tstory-mcp.git tstory-mcp && cd tstory-mcp
+git clone https://github.com/seunggulee1007/tistory-mcp.git tistory-mcp && cd tistory-mcp
 npm run setup -- --login --mcp=~/work/my-blog     # 블로그 글을 쓸 프로젝트 경로
 ```
 
@@ -151,9 +151,9 @@ claude mcp add tistory -s local \
   "mcpServers": {
     "tistory": {
       "command": "node",
-      "args": ["/절대경로/tstory-mcp/dist/src/server.js"],
+      "args": ["/절대경로/tistory-mcp/dist/src/server.js"],
       "env": {
-        "TISTORY_STATE_FILE": "/절대경로/tstory-mcp/.secrets/state.json"
+        "TISTORY_STATE_FILE": "/절대경로/tistory-mcp/.secrets/state.json"
       }
     }
   }
@@ -248,7 +248,7 @@ npm run login -- --headed  # 브라우저 창을 눈으로 보면서 진행
 
 ```bash
 # 서버에서
-git clone https://github.com/seunggulee1007/tstory-mcp.git tstory-mcp && cd tstory-mcp
+git clone https://github.com/seunggulee1007/tistory-mcp.git tistory-mcp && cd tistory-mcp
 npm run setup -- --login --cron     # QR은 SSH 터미널에 그대로 뜹니다
 vi .env                             # NOTIFY_WEBHOOK_URL 입력
 ```
@@ -304,7 +304,7 @@ git switch main && git merge fix/api-drift-<날짜>-<서명>
 flowchart LR
     subgraph you[내 PC / 서버]
       claude[Claude Code<br/>또는 MCP 클라이언트]
-      mcp[tstory-mcp<br/>MCP 서버]
+      mcp[tistory-mcp<br/>MCP 서버]
       state[(".secrets/state.json<br/>세션 쿠키")]
     end
     subgraph tistory[티스토리]

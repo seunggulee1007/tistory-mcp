@@ -43,7 +43,7 @@ async function toHtml(client: TistoryClient, content: string, format: "markdown"
 }
 
 export function buildServer(client: TistoryClient): McpServer {
-  const server = new McpServer({ name: "tstory-mcp", version: "1.0.0" });
+  const server = new McpServer({ name: "tistory-mcp", version: "1.0.0" });
 
   server.registerTool(
     "tistory_whoami",
@@ -283,7 +283,7 @@ async function main(): Promise<void> {
   setInterval(() => void keepAlive(client), KEEPALIVE_MS).unref();
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("server.js") || process.argv[1]?.endsWith("tstory-mcp")) {
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("server.js") || process.argv[1]?.endsWith("tistory-mcp")) {
   main().catch((e) => {
     console.error("서버 시작 실패:", e instanceof Error ? e.message : e);
     process.exit(1);

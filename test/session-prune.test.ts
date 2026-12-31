@@ -7,7 +7,7 @@ import { isTistoryCookieDomain, keepTistoryCookies, pruneStateFile, Session } fr
 const ck = (domain: string, name = "n") => ({ name, value: "v", domain, path: "/", expires: -1 });
 
 function tmpState(cookies: ReturnType<typeof ck>[]): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tstory-prune-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tistory-prune-"));
   const file = path.join(dir, "state.json");
   fs.writeFileSync(file, JSON.stringify({ cookies, origins: [{ origin: "https://www.tistory.com" }] }), { mode: 0o600 });
   return file;
